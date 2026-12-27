@@ -168,8 +168,9 @@ def video():
             for f in p['facts']:
                 if len(facts) < 3 and f.lower() not in [x.lower() for x in facts]: facts.append(f)
     facts = facts[:4]; ptxt = f'{"From " if many else ""}${price:,.2f}'
-    text = [idea['head']] + facts + [ptxt]
-    say = [idea['head']] + facts + [f'It is {"from " if many else ""}{price:.0f} dollars at Merry Little Home.']
+    later = os.environ.get('NOPRICE') == '1'     # videos that go out weeks later carry no price
+    text = [idea['head']] + facts + ['See it at Merry Little Home' if later else ptxt]
+    say = [idea['head']] + facts + ['See the price and sizes at Merry Little Home.' if later else f'It is {"from " if many else ""}{price:.0f} dollars at Merry Little Home.']
     cols = [(INK, PAPER), (PAPER, INK), (TERRA, '#FFFFFF'), (SAGE, '#FFFFFF'), (LINEN, INK), (INK, PAPER)]
     S, dur, voices = [], [], []
     for k, t in enumerate(text):
@@ -184,7 +185,7 @@ def video():
         if v is not None: i = int(c * 44100); m = min(len(v), len(a) - i); a[i:i + m] += v[:m] * .95
     a = np.clip(a / max(.9, np.abs(a).max()) * .9, -1, 1)
     with wave.open('/tmp/a.wav', 'wb') as w: w.setnchannels(1); w.setsampwidth(2); w.setframerate(44100); w.writeframes((a * 32767).astype(np.int16).tobytes())
-    vid = dt.datetime.now(dt.timezone.utc).strftime('%Y%m%d%H%M') + '-' + idea['name']; os.makedirs('out', exist_ok=True); out = f'out/{vid}.mp4'
+    vid = dt.datetime.now(dt.timezone.utc).strftime('%Y%m%d%H%M%S') + '-' + idea['name']; os.makedirs('out', exist_ok=True); out = f'out/{vid}.mp4'
     ff = subprocess.Popen(['ffmpeg', '-y', '-v', 'error', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', f'{W}x{H}', '-r', str(FPS), '-i', '-', '-i', '/tmp/a.wav',
         '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '160k', '-shortest', '-movflags', '+faststart', out], stdin=subprocess.PIPE)
     frame = np.empty((H, W, 3), np.uint8)
@@ -199,11 +200,14 @@ def video():
     if ff.wait(): raise SystemExit('ffmpeg failed')
     ai = any(v is not None for v in voices)
     title = f'{idea["phrase"]}: {idea["head"].rstrip(".")}'[:90] + ' #Shorts'
-    desc = '\n'.join([f'{pr["title"]}, {ptxt} at the time of posting.', f'{SHOP}/products/{idea["product"]}?utm_source=youtube&utm_medium=social&utm_campaign=bot', '',
+    desc = '\n'.join([pr['title'] + '.' if later else f'{pr["title"]}, {ptxt} at the time of posting.', f'{SHOP}/products/{idea["product"]}?utm_source=youtube&utm_medium=social&utm_campaign=bot', '',
         *('- ' + f for f in facts), '', 'Sold in our own store, Merry Little Home, an independent U.S. online retailer. Suppliers ship the orders.', 'Voice made with AI.' if ai else '']).strip()
     repo = os.environ.get('GITHUB_REPOSITORY', 'local/local')
     feed.append(dict(id=vid, idea=idea['name'], product=idea['product'], title=title, description=desc, seconds=round(total, 1), ai_voice=ai,
         video=f'https://github.com/{repo}/releases/download/videos/{vid}.mp4', made=dt.datetime.now(dt.timezone.utc).isoformat(timespec='seconds')))
     json.dump(feed, open('feed.json', 'w'), indent=1, ensure_ascii=False); print(out, round(total, 1), 's', title)
 
-if __name__ == '__main__': {'pins': pins, 'video': video}[sys.argv[1]]()
+if __name__ == '__main__':
+    if sys.argv[1] == 'pins': pins()
+    else:
+        for _ in range(int(os.environ.get('COUNT') or 1)): video()
