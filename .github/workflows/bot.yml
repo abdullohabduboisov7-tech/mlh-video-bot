@@ -1,19 +1,18 @@
 name: bot
 on:
-  schedule:                      # UTC; three videos a day
+  schedule:                      # UTC; one fresh video a day
     - cron: "23 15 * * *"
-    - cron: "23 19 * * *"
-    - cron: "23 23 * * *"
-  push:
-    paths: [make.py, jobs.json, ".github/workflows/bot.yml"]
   workflow_dispatch:
+    inputs:
+      count: { description: "How many videos", default: "1" }
+      noprice: { description: "1 = leave the price out", default: "0" }
 permissions:
   contents: write
 concurrency: { group: bot, cancel-in-progress: false }
 jobs:
   make:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -24,6 +23,7 @@ jobs:
           test -f DMSans.ttf || curl -sSfLo DMSans.ttf https://raw.githubusercontent.com/Abdulloh4929-lgtm/gamov-ytbot/main/assets/fonts/DMSans.ttf
       - run: python make.py pins
       - run: python make.py video
+        env: { COUNT: "${{ inputs.count }}", NOPRICE: "${{ inputs.noprice }}" }
       - env: { GH_TOKEN: "${{ github.token }}" }
         run: |
           gh release view videos >/dev/null 2>&1 || gh release create videos --title Videos --notes "Product videos made by the bot"
